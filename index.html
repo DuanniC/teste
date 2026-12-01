@@ -92,6 +92,28 @@ nav{top:0;bottom:0;right:auto;width:104px;flex-direction:column;justify-content:
 .top .btn{display:inline-flex}
 .week{grid-template-columns:repeat(7,1fr)}.wk .ap .tm{font-size:.95rem}.pgrid{grid-template-columns:repeat(3,1fr)}.slots{grid-template-columns:repeat(7,1fr)}
 .sheet{align-items:center}.sheet-box{border-radius:28px}.sum{grid-template-columns:repeat(3,1fr)}}
+ 
+html,body{max-width:100%;overflow-x:hidden}
+input:not([type=checkbox]),select,textarea{display:block;min-width:0;max-width:100%}
+input[type=date],input[type=month],input[type=time]{-webkit-appearance:none;appearance:none;text-align:left}
+input[type=date]::-webkit-date-and-time-value,input[type=month]::-webkit-date-and-time-value{text-align:left;min-height:1.3em}
+.top{max-width:1100px;margin:0 auto}
+.card,.field,.row>*,.item>div,.sel>*,.pr-row>*,.ap>*,.wk,.sum div{min-width:0}
+.row>*{flex:1 1 140px}
+.item{flex-wrap:wrap}.item>div{flex:1 1 140px;overflow-wrap:anywhere}
+.item .acts{display:flex;gap:8px;flex-wrap:wrap}
+.chk{display:flex;align-items:center;justify-content:center;min-width:44px;min-height:44px}
+.sum strong,.big,.nm{overflow-wrap:anywhere}
+.week{grid-template-columns:minmax(0,1fr)}
+.mgrid{grid-template-columns:repeat(7,minmax(0,1fr))}
+.slots{grid-template-columns:repeat(4,minmax(0,1fr))}
+.pgrid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.ap{grid-template-columns:auto minmax(0,1fr) auto}
+.wk .ap{grid-template-columns:auto minmax(0,1fr)}
+nav button{min-width:0}
+#page-novo,#page-clientes,#page-procedimentos,#page-financeiro,#page-sueli{max-width:760px;margin-left:auto;margin-right:auto}
+.selbar{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.selbar .btn{flex:1 1 140px;padding:0 14px}
+@media(min-width:900px){.week{grid-template-columns:repeat(7,minmax(0,1fr))}.pgrid{grid-template-columns:repeat(3,minmax(0,1fr))}.slots{grid-template-columns:repeat(7,minmax(0,1fr))}.sum{grid-template-columns:repeat(3,minmax(0,1fr))}}
 </style>
 </head>
 <body>
@@ -153,7 +175,9 @@ nav{top:0;bottom:0;right:auto;width:104px;flex-direction:column;justify-content:
     <button class="btn full" onclick="openClientSheet()">＋ Cadastrar cliente</button>
     <button class="btn sec full" onclick="importPrompt()" style="margin-top:10px">📥 Importar contatos</button>
     <input id="importFile" type="file" accept=".vcf,.csv,text/vcard,text/csv" hidden onchange="readImportFile(this)">
-    <input id="clientsSearch" placeholder="🔍 Buscar cliente" oninput="renderClients()" style="margin-top:12px"></div>
+    <input id="clientsSearch" placeholder="🔍 Buscar cliente" oninput="renderClients()" style="margin-top:12px">
+    <p class="lbl" id="clientsSelInfo" style="margin:12px 0 0"></p>
+    <div class="selbar"><button class="btn sec" onclick="toggleSelAll()">☑ Marcar todas</button><button class="btn danger" onclick="askDeleteClients('sel')">Excluir marcadas</button><button class="btn danger" onclick="askDeleteClients('all')">Excluir todas</button></div></div>
   <div id="clientsList"></div>
 </section>
 
@@ -858,10 +882,12 @@ async function loadClients(){
   clientsLocal=true;try{clients=JSON.parse(localStorage.getItem("bc_clients")||"[]")}catch(e){clients=[]}
 }
 const saveLocalClients=()=>{try{localStorage.setItem("bc_clients",JSON.stringify(clients))}catch(e){}};
+let hidden=new Set();try{hidden=new Set(JSON.parse(localStorage.getItem("bc_hidden")||"[]"))}catch(e){}
+const saveHidden=()=>{try{localStorage.setItem("bc_hidden",JSON.stringify([...hidden]))}catch(e){}};
 const fullName=c=>`${c.first} ${c.last}`.trim();
 function allClients(){
   const known=new Set(clients.map(c=>normalizeText(fullName(c))));
-  const old=getClientProfiles().filter(p=>!known.has(normalizeText(p.name))).map(p=>({id:null,first:p.name,last:"",phone:"",legacy:true}));
+  const old=getClientProfiles().filter(p=>!known.has(normalizeText(p.name))&&!hidden.has(normalizeText(p.name))).map(p=>({id:null,first:p.name,last:"",phone:"",legacy:true}));
   return [...clients,...old].sort((a,b)=>fullName(a).localeCompare(fullName(b),"pt-BR"));
 }
 function phoneFor(name){const c=clients.find(x=>normalizeText(fullName(x))===normalizeText(name));return c?.phone||""}
@@ -883,7 +909,7 @@ function openClientSheet(id,fromForm,prefill){
 async function saveClient(id,fromForm){
   const first=$("cFirst").value.trim(),last=$("cLast").value.trim(),phone=$("cPhone").value.trim();
   if(!first||!phone){alert("Preencha o nome e o WhatsApp.");return}
-  const nn=normalizeText(`${first} ${last}`);
+  const nn=normalizeText(`${first} ${last}`);hidden.delete(nn);saveHidden();
   if(clients.some(c=>String(c.id)!==String(id)&&normalizeText(fullName(c))===nn)){alert("Já existe uma cliente cadastrada com esse nome.");return}
   if(!clientsLocal){
     const row={first_name:first,last_name:last,phone};
@@ -898,20 +924,37 @@ async function saveClient(id,fromForm){
   if(fromForm){formClient=`${first} ${last}`.trim();pickClient(formClient)}
   renderAll();
 }
-async function deleteClient(id){
-  if(!confirm("Deseja excluir esta cliente? Os atendimentos dela continuam na agenda."))return;
-  if(!clientsLocal){const r=await db.from("clients").delete().eq("id",id);if(r.error)return showError(r.error);await loadClients()}
-  else{clients=clients.filter(c=>String(c.id)!==String(id));saveLocalClients()}
-  renderAll();
+let selClients=new Set(),pendingDel=[];
+const cKey=c=>c.legacy?"n:"+normalizeText(fullName(c)):"r:"+c.id;
+function visibleClients(){const q=normalizeText($("clientsSearch").value);return allClients().filter(c=>!q||normalizeText(fullName(c)).includes(q))}
+function toggleSel(k,on){on?selClients.add(k):selClients.delete(k);renderClients()}
+function toggleSelAll(){const v=visibleClients(),all=v.length&&v.every(c=>selClients.has(cKey(c)));v.forEach(c=>all?selClients.delete(cKey(c)):selClients.add(cKey(c)));renderClients()}
+function askDeleteClients(mode,key){
+  const a=allClients(),list=mode==="all"?a:mode==="sel"?a.filter(c=>selClients.has(cKey(c))):a.filter(c=>cKey(c)===key);
+  if(!list.length){toast(mode==="sel"?"Marque as clientes que deseja excluir":"Nenhuma cliente para excluir");return}
+  pendingDel=list.map(cKey);const n=list.length;
+  openSheet(`<h3>${mode==="all"?`Excluir TODAS as ${n} clientes?`:n===1?`Excluir ${esc(fullName(list[0]))}?`:`Excluir ${n} clientes?`}</h3>
+  <p>Essa ação não pode ser desfeita. Os atendimentos já feitos continuam na agenda.</p>
+  <button class="btn danger full" onclick="doDeleteClients()">Sim, excluir</button><button class="btn sec full" onclick="closeSheet()">Cancelar</button>`);
+}
+async function doDeleteClients(){
+  const keys=new Set(pendingDel),list=allClients().filter(c=>keys.has(cKey(c))),ids=list.filter(c=>!c.legacy).map(c=>c.id);
+  if(ids.length){
+    if(!clientsLocal){const r=await db.from("clients").delete().in("id",ids);if(r.error)return showError(r.error);await loadClients()}
+    else{clients=clients.filter(c=>!ids.includes(c.id));saveLocalClients()}
+  }
+  list.forEach(c=>hidden.add(normalizeText(fullName(c))));saveHidden();
+  selClients.clear();pendingDel=[];closeSheet();toast(`${list.length} cliente${list.length===1?" excluída":"s excluídas"}`);renderAll();
 }
 function renderClients(){
   const box=$("clientsList");if(!box)return;
-  const q=normalizeText($("clientsSearch").value),note=$("clientsNote");
-  note.style.display=clientsLocal?"block":"none";
+  const note=$("clientsNote");note.style.display=clientsLocal?"block":"none";
   note.innerText="As clientes estão salvas só neste aparelho. Crie a tabela “clients” no Supabase para salvar na nuvem.";
-  const l=allClients().filter(c=>!q||normalizeText(fullName(c)).includes(q));
-  box.innerHTML=l.length?l.map(c=>`<div class="item card" style="margin:0 0 10px"><div><b>${esc(fullName(c))}</b><small>${c.phone?esc(c.phone):"Sem WhatsApp cadastrado"}</small></div>
-  ${c.legacy?`<button class="btn sec" onclick="openClientSheet(null,false,'${esc(c.first).replace(/'/g,"\\'")}')">Adicionar WhatsApp</button>`:`<button class="btn sec" onclick="openClientSheet('${c.id}')">Editar</button><button class="btn danger" onclick="deleteClient('${c.id}')">Excluir</button>`}</div>`).join(""):`<div class="empty">Nenhuma cliente encontrada.</div>`;
+  const l=visibleClients(),vis=new Set(allClients().map(cKey));selClients.forEach(k=>{if(!vis.has(k))selClients.delete(k)});
+  const n=selClients.size;$("clientsSelInfo").innerText=n?`${n} marcada${n===1?"":"s"}`:"Marque as clientes para excluir várias de uma vez";
+  box.innerHTML=l.length?l.map(c=>{const k=esc(cKey(c));return `<div class="item card" style="margin:0 0 10px"><label class="chk"><input type="checkbox" data-k="${k}" ${selClients.has(cKey(c))?"checked":""} onchange="toggleSel(this.dataset.k,this.checked)"></label>
+  <div><b>${esc(fullName(c))}</b><small>${c.phone?esc(c.phone):"Sem WhatsApp cadastrado"}</small></div>
+  <div class="acts">${c.legacy?`<button class="btn sec" data-n="${esc(c.first)}" onclick="openClientSheet(null,false,this.dataset.n)">Adicionar WhatsApp</button>`:`<button class="btn sec" onclick="openClientSheet('${c.id}')">Editar</button>`}<button class="btn danger" data-k="${k}" onclick="askDeleteClients('one',this.dataset.k)">Excluir</button></div></div>`}).join(""):`<div class="empty">Nenhuma cliente encontrada.</div>`;
 }
 
 /* ---------- Formulário de atendimento ---------- */
@@ -929,7 +972,7 @@ function renderClientPicker(){
   const raw=$("clientSearch").value.trim(),q=normalizeText(raw);
   if(!q){$("pickList").innerHTML="";return}
   const l=allClients().filter(c=>{const n=normalizeText(fullName(c));return n.startsWith(q)||n.includes(" "+q)}).slice(0,6);
-  $("pickList").innerHTML=l.length?l.map(c=>`<button class="cl" onclick="pickClient('${esc(fullName(c)).replace(/'/g,"\\'")}')"><span style="font-size:1.5rem">👤</span><span><b>${esc(fullName(c))}</b><small>${c.phone?esc(c.phone):"Sem WhatsApp"}</small></span></button>`).join(""):`<div class="empty" style="padding:14px">Nenhuma cliente com “${esc(raw)}”.</div>`;
+  $("pickList").innerHTML=l.length?l.map(c=>`<button class="cl" data-n="${esc(fullName(c))}" onclick="pickClient(this.dataset.n)"><span style="font-size:1.5rem">👤</span><span><b>${esc(fullName(c))}</b><small>${c.phone?esc(c.phone):"Sem WhatsApp"}</small></span></button>`).join(""):`<div class="empty" style="padding:14px">Nenhuma cliente com “${esc(raw)}”.</div>`;
 }
 function pickClient(name){
   formClient=name;$("clientSearch").value="";
@@ -1030,7 +1073,7 @@ async function saveAppointment(){
 function showConfirm(rec){
   const ph=phoneFor(rec.clientName);
   openSheet(`<h3>✓ Atendimento salvo!</h3><p><b>${esc(rec.clientName)}</b><br>${brDate(rec.date)} às ${rec.time}<br>${rec.procedures.map(p=>esc(p.name)).join(", ")}</p>
-  ${ph?`<a class="btn green full" target="_blank" rel="noopener" href="${waLink(rec)}" onclick="setTimeout(closeSheet,400)">Enviar confirmação no WhatsApp</a>`:`<div class="note">Esta cliente não tem WhatsApp cadastrado.</div><button class="btn full" onclick="openClientSheet(null,false,'${esc(rec.clientName).replace(/'/g,"\\'")}')">Cadastrar WhatsApp</button>`}
+  ${ph?`<a class="btn green full" target="_blank" rel="noopener" href="${waLink(rec)}" onclick="setTimeout(closeSheet,400)">Enviar confirmação no WhatsApp</a>`:`<div class="note">Esta cliente não tem WhatsApp cadastrado.</div><button class="btn full" data-n="${esc(rec.clientName)}" onclick="openClientSheet(null,false,this.dataset.n)">Cadastrar WhatsApp</button>`}
   <button class="btn sec full" onclick="closeSheet()">Fechar</button>`);
 }
 
@@ -1111,6 +1154,7 @@ async function confirmImport(){
   if(!sel.length){closeSheet();return}
   if(!clientsLocal){const r=await db.from("clients").insert(sel.map(c=>({first_name:c.first,last_name:c.last,phone:c.phone})));if(r.error){showError(r.error);return}await loadClients()}
   else{sel.forEach((c,i)=>clients.push({id:Date.now()+i,first:c.first,last:c.last,phone:c.phone}));saveLocalClients()}
+  sel.forEach(c=>hidden.delete(normalizeText(fullName(c))));saveHidden();
   closeSheet();toast(`${sel.length} clientes importadas`);renderAll();
 }
 clearForm();
