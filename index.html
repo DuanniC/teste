@@ -19,7 +19,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#f3f2ee;--card:#fff;--ink:#16141c;--mute:#6b6877;--line:#e4e1da;--accent:#6a5cc0;--lilac:#d9d1f2;--pink:#f3cdee;--yellow:#f1e36b;--mint:#cdebd8;--gray:#e6e4df;--red:#c0392b;--green:#1f9d55;--r:24px}
-*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;animation:none!important;transition:none!important;scroll-behavior:auto!important}
 html{font-size:17px}
 body{margin:0;background:var(--bg);color:var(--ink);font-family:'Plus Jakarta Sans',system-ui,sans-serif;line-height:1.35;padding-bottom:110px}
 button,input,select,textarea{font:inherit;color:inherit}
@@ -27,10 +27,10 @@ button{cursor:pointer;border:0;background:none}
 input,select,textarea{width:100%;min-height:54px;padding:12px 16px;border:2px solid var(--line);border-radius:16px;background:#fff}
 input:focus,select:focus,textarea:focus,button:focus-visible{outline:3px solid var(--accent);outline-offset:1px}
 input[type=checkbox]{width:28px;min-height:28px;accent-color:var(--accent)}
-.top{display:flex;align-items:center;gap:12px;padding:16px;position:sticky;top:0;background:var(--bg);z-index:5}
+.top{display:flex;align-items:center;gap:12px;padding:16px;background:var(--bg)}
 .logo{width:46px;height:46px;border-radius:16px;background:var(--ink) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='6' fill='%23d9d1f2'/%3E%3C/svg%3E") center/70%}
 .top b{font-size:1.15rem;display:block}.top small{color:var(--mute);font-size:.85rem}
-.top .btn{margin-left:auto;display:none}
+.top .btn{margin-left:auto;min-height:52px;padding:0 20px}
 .wrap{padding:0 16px;max-width:1100px;margin:auto}
 .page-section{display:none}.page-section.active{display:block}
 .card{background:var(--card);border-radius:var(--r);padding:18px;margin-bottom:14px}
@@ -43,14 +43,14 @@ nav{position:fixed;bottom:0;left:0;right:0;background:#fff;display:flex;padding:
 nav button{flex:1;min-height:62px;border-radius:18px;font-size:.78rem;font-weight:700;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:var(--mute)}
 nav button span{font-size:1.5rem}nav button.active{background:var(--ink);color:#fff}
 .fab{position:fixed;right:16px;bottom:100px;z-index:19;min-height:60px;padding:0 24px;border-radius:999px;background:var(--accent);color:#fff;font-weight:800;font-size:1.05rem;box-shadow:0 8px 22px rgba(106,92,192,.45)}
-.tabs{display:flex;background:#fff;border-radius:999px;padding:5px;margin-bottom:12px}
-.tabs button{flex:1;min-height:50px;border-radius:999px;font-weight:700}.tabs button.on{background:var(--ink);color:#fff}
+.tabs{display:flex;background:#fff;border:2px solid var(--ink);border-radius:999px;padding:5px;margin-bottom:12px}
+.tabs button{flex:1;min-height:58px;border-radius:999px;font-weight:800;font-size:1.1rem}.tabs button.on{background:var(--ink);color:#fff}
 .nav2{display:flex;align-items:center;gap:8px;margin-bottom:12px}
 .nav2 .ttl{flex:1;text-align:center;font-weight:800;font-size:1.1rem}
 .nav2 button{min-width:54px;min-height:54px;border-radius:50%;background:#fff;font-size:1.3rem;font-weight:800}
 .nav2 .hoje{border-radius:999px;padding:0 16px;font-size:.95rem}
-.strip{display:flex;gap:8px;overflow-x:auto;padding-bottom:8px;margin-bottom:8px}
-.dy{flex:1;min-width:58px;min-height:84px;border-radius:20px;background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+.strip{display:flex;gap:6px;margin-bottom:8px}
+.dy{flex:1;min-width:0;min-height:84px;border-radius:20px;background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
 .dy b{font-size:1.3rem}.dy small{color:var(--mute)}.dy i{font-style:normal;font-size:.75rem;background:var(--lilac);border-radius:99px;padding:0 8px}
 .dy.on{background:var(--ink);color:#fff}.dy.on small{color:#ccc}
 .ap{display:grid;grid-template-columns:auto 1fr auto;gap:2px 12px;align-items:center;text-align:left;width:100%;padding:16px 18px;border-radius:var(--r);margin-bottom:10px;min-height:76px}
@@ -68,12 +68,12 @@ nav button span{font-size:1.5rem}nav button.active{background:var(--ink);color:#
 .cl{display:flex;align-items:center;gap:12px;width:100%;text-align:left;min-height:62px;padding:10px 16px;border-radius:18px;background:var(--bg)}.cl b{display:block}.cl small{color:var(--mute)}
 .chosen{background:var(--lilac);border-radius:18px;padding:14px 16px;display:flex;align-items:center;gap:10px;font-weight:800}.chosen button{margin-left:auto;font-weight:700;text-decoration:underline}
 .slots{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:10px}
-.slot{min-height:54px;border-radius:16px;background:var(--bg);font-weight:700;position:relative}.slot.on{background:var(--ink);color:#fff}.slot.busy::after{content:"";position:absolute;top:6px;right:8px;width:8px;height:8px;border-radius:50%;background:var(--red)}
+.slot{min-height:54px;border-radius:16px;background:var(--bg);font-weight:700;position:relative}.slot.on{background:var(--ink);color:#fff}.slot.busy::after{content:"✕";position:absolute;top:3px;right:8px;font-size:.8rem;font-weight:700;color:#d9534f;opacity:.75}
 .pgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .pc{min-height:92px;padding:12px;border-radius:20px;background:var(--bg);text-align:left;border:3px solid transparent;display:flex;flex-direction:column;justify-content:space-between;position:relative}.pc b{font-size:1.05rem}.pc small{color:var(--mute)}
 .pc.on{background:var(--lilac);border-color:var(--accent)}.pc.on::after{content:"✓";position:absolute;top:8px;right:12px;font-weight:800;color:var(--accent);font-size:1.3rem}
 .sel{display:grid;grid-template-columns:1fr 120px;gap:8px;align-items:center;background:var(--lilac);border-radius:18px;padding:12px;margin-bottom:8px}.sel small{display:block;color:var(--mute)}.sel .btn{grid-column:1/3;min-height:44px}
-.bar{position:fixed;left:0;right:0;bottom:84px;z-index:18;padding:0 16px}
+.bar{margin-bottom:12px}
 .bar>div{max-width:1100px;margin:auto;background:var(--ink);color:#fff;border-radius:999px;padding:8px 8px 8px 24px;display:flex;align-items:center;gap:12px}.bar strong{font-size:1.2rem}.bar .btn{background:var(--yellow);color:var(--ink);margin-left:auto}
 .tog{display:flex;align-items:center;gap:12px;font-weight:700;background:var(--bg);border-radius:18px;padding:14px 16px;min-height:60px}
 .pr-row{background:var(--bg);border-radius:20px;padding:12px;margin-bottom:10px;display:grid;gap:10px}
@@ -89,7 +89,7 @@ nav button span{font-size:1.5rem}nav button.active{background:var(--ink);color:#
 .toast{position:fixed;left:50%;bottom:170px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:12px 20px;border-radius:99px;z-index:60;font-weight:700}
 @media(min-width:900px){body{padding-bottom:40px;padding-left:120px}
 nav{top:0;bottom:0;right:auto;width:104px;flex-direction:column;justify-content:center;gap:6px;border-radius:0 28px 28px 0}
-.top .btn{display:inline-flex}.fab{display:none}.bar{bottom:16px;padding-left:120px}
+.top .btn{display:inline-flex}
 .week{grid-template-columns:repeat(7,1fr)}.wk .ap .tm{font-size:.95rem}.pgrid{grid-template-columns:repeat(3,1fr)}.slots{grid-template-columns:repeat(7,1fr)}
 .sheet{align-items:center}.sheet-box{border-radius:28px}.sum{grid-template-columns:repeat(3,1fr)}}
 </style>
@@ -102,14 +102,12 @@ nav{top:0;bottom:0;right:auto;width:104px;flex-direction:column;justify-content:
   <button id="btn-financeiro" onclick="openPage('financeiro')"><span>💰</span>Financeiro</button>
   <button id="btn-sueli" onclick="openPage('sueli')"><span>🛍️</span>Sueli</button>
 </nav>
-<header class="top"><div class="logo"></div><div><b>Beauty Camini</b><small id="pageTitle">Agenda</small></div><button class="btn" onclick="newAppointment()">＋ Novo atendimento</button></header>
-<button class="fab" id="btn-novo" onclick="newAppointment()">＋ Novo</button>
+<header class="top"><div class="logo"></div><div><b>Beauty Camini</b><small id="pageTitle">Agenda</small></div><button class="btn" id="btn-novo" onclick="newAppointment()">＋ Novo</button></header>
 <main class="wrap">
 
 <section id="page-agenda" class="page-section active">
   <div class="tabs" id="viewTabs"><button data-v="day" onclick="setView('day')">Dia</button><button data-v="week" onclick="setView('week')">Semana</button><button data-v="month" onclick="setView('month')">Mês</button></div>
   <div class="nav2"><button onclick="navAgenda(-1)" aria-label="Anterior">‹</button><div class="ttl" id="agendaTitle"></div><button onclick="navAgenda(1)" aria-label="Próximo">›</button><button class="hoje" onclick="goToday()">Hoje</button></div>
-  <input id="searchClient" placeholder="🔍 Buscar cliente" oninput="renderAgenda()" style="margin-bottom:12px">
   <div id="agendaBody"></div>
 </section>
 
@@ -123,8 +121,8 @@ nav{top:0;bottom:0;right:auto;width:104px;flex-direction:column;justify-content:
     <div id="personalName" style="display:none"><input id="clientName" placeholder="Ex: Médico"></div>
     <div id="clientPicker">
       <div id="chosen"></div>
-      <div id="pickArea"><input id="clientSearch" placeholder="🔍 Buscar cliente cadastrada" oninput="renderClientPicker()"><div class="pick" id="pickList"></div>
-      <button class="btn sec full" onclick="openClientSheet(null,true)">＋ Cadastrar nova cliente</button></div>
+      <div id="pickArea"><input id="clientSearch" placeholder="🔍 Digite o nome da cliente" oninput="renderClientPicker()"><div class="pick" id="pickList"></div>
+      <button class="btn sec full" onclick="openClientSheet(null,true,$('clientSearch').value.trim())">＋ Cadastrar nova cliente</button></div>
     </div>
   </div>
   <div class="card">
@@ -135,7 +133,7 @@ nav{top:0;bottom:0;right:auto;width:104px;flex-direction:column;justify-content:
   <div class="card">
     <p class="step"><i>3</i>Horário</p>
     <div class="slots" id="slots"></div>
-    <div class="field" style="margin-top:12px"><label>Outro horário</label><input id="clientTime" type="time" value="09:00" onchange="setFormTime(this.value)"></div>
+    <input id="clientTime" type="hidden" value="09:00">
   </div>
   <div class="card" id="proceduresField">
     <p class="step"><i>4</i>Procedimento</p>
@@ -145,14 +143,16 @@ nav{top:0;bottom:0;right:auto;width:104px;flex-direction:column;justify-content:
     <div id="selectedProcedures"></div>
   </div>
   <div class="card"><div class="field" style="margin:0"><label>Observação</label><textarea id="clientNotes" rows="3" placeholder="Ex: cliente prefere horário da manhã"></textarea></div></div>
-  <button class="btn sec full" onclick="cancelEdit()" style="margin-bottom:90px">Cancelar</button>
   <div class="bar" id="saveBar"><div><span>Total<br><strong id="finalTotal">R$ 0,00</strong></span><button class="btn" id="btnSaveAppointment" onclick="saveAppointment()">Salvar e confirmar</button></div></div>
+  <button class="btn sec full" onclick="cancelEdit()">Cancelar</button>
 </section>
 
 <section id="page-clientes" class="page-section">
   <div class="card"><h3>Clientes</h3>
     <div class="note" id="clientsNote" style="display:none"></div>
     <button class="btn full" onclick="openClientSheet()">＋ Cadastrar cliente</button>
+    <button class="btn sec full" onclick="importPrompt()" style="margin-top:10px">📥 Importar contatos</button>
+    <input id="importFile" type="file" accept=".vcf,.csv,text/vcard,text/csv" hidden onchange="readImportFile(this)">
     <input id="clientsSearch" placeholder="🔍 Buscar cliente" oninput="renderClients()" style="margin-top:12px"></div>
   <div id="clientsList"></div>
 </section>
@@ -814,7 +814,7 @@ function apptCard(a,compact){
 }
 function renderAgenda(){
   const body=$("agendaBody");if(!body)return;
-  const q=normalizeText($("searchClient").value);
+  const q="";
   const list=d=>appointments.filter(a=>a.date===d&&(!q||normalizeText(a.clientName).includes(q))).sort((x,y)=>x.time.localeCompare(y.time));
   document.querySelectorAll("#viewTabs button").forEach(b=>b.classList.toggle("on",b.dataset.v===view));
   const d=parseD(selectedDate);let h="",title="";
@@ -883,6 +883,8 @@ function openClientSheet(id,fromForm,prefill){
 async function saveClient(id,fromForm){
   const first=$("cFirst").value.trim(),last=$("cLast").value.trim(),phone=$("cPhone").value.trim();
   if(!first||!phone){alert("Preencha o nome e o WhatsApp.");return}
+  const nn=normalizeText(`${first} ${last}`);
+  if(clients.some(c=>String(c.id)!==String(id)&&normalizeText(fullName(c))===nn)){alert("Já existe uma cliente cadastrada com esse nome.");return}
   if(!clientsLocal){
     const row={first_name:first,last_name:last,phone};
     const r=id?await db.from("clients").update(row).eq("id",id).select():await db.from("clients").insert(row).select();
@@ -917,16 +919,17 @@ function setFormDate(v){if(!v)return;selectedDate=v;$("clientDate").value=v;rend
 function setFormTime(v){formTime=v;$("clientTime").value=v;renderSlots()}
 function renderSlots(){
   const date=$("clientDate").value||selectedDate,busy=new Set(appointments.filter(a=>a.date===date&&Number(a.id)!==Number(editingId)).map(a=>a.time));
-  let h="";for(let m=7*60;m<=20*60+30;m+=30){const t=`${pad(Math.floor(m/60))}:${pad(m%60)}`;h+=`<button class="slot ${t===formTime?"on":""} ${busy.has(t)?"busy":""}" onclick="setFormTime('${t}')">${t}</button>`}
-  $("slots").innerHTML=h+`<p class="lbl" style="grid-column:1/-1;margin:4px 0 0;font-weight:500;font-size:.85rem">● ponto vermelho = horário já ocupado</p>`;
+  const ts=[];for(let m=7*60;m<=20*60+30;m+=30)ts.push(`${pad(Math.floor(m/60))}:${pad(m%60)}`);if(formTime&&!ts.includes(formTime)){ts.push(formTime);ts.sort()}let h="";for(const t of ts){h+=`<button class="slot ${t===formTime?"on":""} ${busy.has(t)?"busy":""}" onclick="setFormTime('${t}')">${t}</button>`}
+  $("slots").innerHTML=h+`<p class="lbl" style="grid-column:1/-1;margin:4px 0 0;font-weight:500;font-size:.85rem">✕ = horário já ocupado</p>`;
 }
 function renderClientPicker(){
   const chosen=$("chosen"),area=$("pickArea");if(!chosen)return;
   if(formClient){chosen.innerHTML=`<div class="chosen">✓ ${esc(formClient)}<button onclick="formClient='';renderClientPicker()">Trocar</button></div>`;area.style.display="none";return}
   chosen.innerHTML="";area.style.display="block";
-  const q=normalizeText($("clientSearch").value);
-  const l=allClients().filter(c=>!q||normalizeText(fullName(c)).includes(q));
-  $("pickList").innerHTML=l.length?l.map(c=>`<button class="cl" onclick="pickClient('${esc(fullName(c)).replace(/'/g,"\\'")}')"><span style="font-size:1.5rem">👤</span><span><b>${esc(fullName(c))}</b><small>${c.phone?esc(c.phone):"Sem WhatsApp"}</small></span></button>`).join(""):`<div class="empty">Nenhuma cliente. Toque em “Cadastrar nova cliente”.</div>`;
+  const raw=$("clientSearch").value.trim(),q=normalizeText(raw);
+  if(!q){$("pickList").innerHTML="";return}
+  const l=allClients().filter(c=>{const n=normalizeText(fullName(c));return n.startsWith(q)||n.includes(" "+q)}).slice(0,6);
+  $("pickList").innerHTML=l.length?l.map(c=>`<button class="cl" onclick="pickClient('${esc(fullName(c)).replace(/'/g,"\\'")}')"><span style="font-size:1.5rem">👤</span><span><b>${esc(fullName(c))}</b><small>${c.phone?esc(c.phone):"Sem WhatsApp"}</small></span></button>`).join(""):`<div class="empty" style="padding:14px">Nenhuma cliente com “${esc(raw)}”.</div>`;
 }
 function pickClient(name){
   formClient=name;$("clientSearch").value="";
@@ -949,14 +952,37 @@ function renderProcGrid(){
 }
 function toggleProcedure(id){
   if(selectedProceduresForm.some(s=>Number(s.id)===Number(id)))selectedProceduresForm=selectedProceduresForm.filter(s=>Number(s.id)!==Number(id));
-  else{const p=procedures.find(x=>Number(x.id)===Number(id));if(p)selectedProceduresForm.push({id:p.id,name:p.name,price:Number(p.price||0),variablePrice:Boolean(p.variablePrice)})}
+  else{const p=procedures.find(x=>Number(x.id)===Number(id));if(p){selectedProceduresForm.push({id:p.id,name:p.name,price:Number(p.price||0),variablePrice:Boolean(p.variablePrice)});
+    if(formClient&&!isPersonalCommitment){const h=lastRecord(formClient,p);if(h)askHistory(p,h)}}}
   renderProcGrid();renderSelectedProcedures();
+}
+let pendingHist=null;
+function lastRecord(name,proc){
+  const n=normalizeText(name);let best=null;
+  appointments.forEach(a=>{
+    if(a.appointmentType==="personal"||Number(a.id)===Number(editingId)||a.date>todayISO()||normalizeText(a.clientName)!==n)return;
+    const p=a.procedures.find(x=>Number(x.id)===Number(proc.id)||normalizeText(x.name)===normalizeText(proc.name));
+    const k=`${a.date} ${a.time}`;if(p&&(!best||k>best.k))best={k,date:a.date,price:Number(p.price||0)};
+  });
+  return best;
+}
+function askHistory(p,h){
+  pendingHist={id:p.id,price:h.price};
+  openSheet(`<h3>💜 Essa cliente já realizou o procedimento ${esc(p.name)} anteriormente!</h3>
+  <div class="chosen" style="display:block;font-weight:600"><div>Data do último atendimento: <b>${brDate(h.date)}</b></div><div>Valor cobrado: <b>${formatMoney(h.price)}</b></div></div>
+  <p class="lbl" style="margin-top:14px">Deseja utilizar esse mesmo valor neste atendimento?</p>
+  <button class="btn full" onclick="answerHistory(true)">Sim, usar ${formatMoney(h.price)}</button>
+  <button class="btn sec full" onclick="answerHistory(false)">Não, quero editar o valor</button>`);
+}
+function answerHistory(yes){
+  if(pendingHist)selectedProceduresForm=selectedProceduresForm.map(i=>Number(i.id)===Number(pendingHist.id)?(yes?{...i,price:pendingHist.price}:{...i,freePrice:true}):i);
+  pendingHist=null;closeSheet();renderSelectedProcedures();
 }
 function addSelectedProcedure(){}
 function renderSelectedProcedures(){
   const c=$("selectedProcedures");if(!c)return;
   if(isPersonalCommitment){c.innerHTML="";updateFinalTotal();return}
-  c.innerHTML=selectedProceduresForm.length?selectedProceduresForm.map(i=>`<div class="sel"><div><b>✓ ${esc(i.name)}</b><small>${i.variablePrice?"Valor editável para esta cliente":"Valor fixo"}</small></div><input type="number" inputmode="decimal" value="${i.price}" ${i.variablePrice?"":"disabled"} onchange="changeSelectedProcedurePrice(${i.id},this.value)"><button class="btn danger" onclick="removeSelectedProcedure(${i.id})">Remover</button></div>`).join(""):`<div class="empty" style="padding:14px">Nenhum procedimento escolhido. Toque em um acima.</div>`;
+  c.innerHTML=selectedProceduresForm.length?selectedProceduresForm.map(i=>`<div class="sel"><div><b>✓ ${esc(i.name)}</b><small>${i.variablePrice?"Valor editável para esta cliente":i.freePrice?"Valor livre para edição":"Valor fixo"}</small></div><input type="number" inputmode="decimal" value="${i.price}" ${i.variablePrice||i.freePrice?"":"disabled"} onchange="changeSelectedProcedurePrice(${i.id},this.value)"><button class="btn danger" onclick="removeSelectedProcedure(${i.id})">Remover</button></div>`).join(""):`<div class="empty" style="padding:14px">Nenhum procedimento escolhido. Toque em um acima.</div>`;
   updateFinalTotal();
 }
 function changeSelectedProcedurePrice(id,v){selectedProceduresForm=selectedProceduresForm.map(i=>Number(i.id)===Number(id)?{...i,price:Number(v||0)}:i);updateFinalTotal()}
@@ -1039,6 +1065,53 @@ function renderAll(){
   if(!$("selectedMonth"))return;
   renderAgenda();renderClients();renderProceduresList();renderFinancial();renderRepresentativeControl();
   if($("page-novo").classList.contains("active")){renderClientPicker();renderProcGrid();renderSelectedProcedures();renderSlots()}
+}
+
+/* ---------- Importar contatos ---------- */
+let importList=[];
+const mkContact=(name,phone)=>{name=String(name||"").replace(/\s+/g," ").trim();phone=String(phone||"").split(":::")[0].trim();if(!name||phone.replace(/\D/g,"").length<8)return null;const w=name.split(" ");return{first:w[0],last:w.slice(1).join(" "),phone}};
+function importPrompt(){
+  openSheet(`<h3>Importar contatos</h3><div class="note">O WhatsApp não permite importar os contatos diretamente. Mas os contatos dele são os do seu celular, e você pode trazê-los assim:</div>
+  ${("contacts" in navigator&&"ContactsManager" in window)?`<button class="btn full" onclick="pickContacts()">📱 Escolher contatos do celular</button>`:""}
+  <button class="btn sec full" onclick="$('importFile').click()">📄 Importar arquivo (.vcf ou .csv)</button>
+  <p style="font-size:.9rem;color:var(--mute)">Para gerar o arquivo: no Google Contatos, use Exportar e escolha vCard. No iPhone, entre em icloud.com/contacts e exporte o vCard.</p>
+  <button class="btn full" style="background:var(--gray);color:var(--ink)" onclick="closeSheet()">Fechar</button>`);
+}
+async function pickContacts(){
+  try{const r=await navigator.contacts.select(["name","tel"],{multiple:true});showImport(r.map(c=>mkContact(c.name?.[0],c.tel?.[0])).filter(Boolean))}catch(e){closeSheet()}
+}
+function readImportFile(inp){
+  const f=inp.files[0];if(!f)return;const rd=new FileReader();
+  rd.onload=()=>{inp.value="";const t=String(rd.result);showImport(/\.csv$/i.test(f.name)?parseCsv(t):parseVcf(t))};rd.readAsText(f);
+}
+function parseVcf(t){
+  return t.replace(/\r?\n[ \t]/g,"").split(/BEGIN:VCARD/i).slice(1).map(v=>{
+    const g=k=>{const m=v.match(new RegExp("^(?:item\\d+\\.)?"+k+"[^:\\n]*:(.*)$","im"));return m?m[1].trim():""};
+    let name=g("FN");if(!name){const n=g("N").split(";");name=`${n[1]||""} ${n[0]||""}`}
+    return mkContact(name,g("TEL"));
+  }).filter(Boolean);
+}
+function csvRows(t){const rows=[];let r=[],c="",q=false;for(let i=0;i<t.length;i++){const ch=t[i];if(q){if(ch==='"'){if(t[i+1]==='"'){c+='"';i++}else q=false}else c+=ch}else if(ch==='"')q=true;else if(ch===","||ch===";"){r.push(c);c=""}else if(ch==="\n"){r.push(c);rows.push(r);r=[];c=""}else if(ch!=="\r")c+=ch}r.push(c);rows.push(r);return rows}
+function parseCsv(t){
+  const rows=csvRows(t),h=(rows[0]||[]).map(x=>normalizeText(x));
+  const fi=h.findIndex(x=>["first name","given name","nome","name"].includes(x)),li=h.findIndex(x=>["last name","family name","sobrenome"].includes(x)),pi=h.findIndex(x=>/phone.*value|telefone|celular|^phone|whatsapp/.test(x));
+  if(fi<0||pi<0)return [];
+  return rows.slice(1).map(r=>mkContact(`${r[fi]||""} ${li>=0?r[li]||"":""}`,r[pi])).filter(Boolean);
+}
+function showImport(list){
+  const seen=new Set(clients.map(c=>normalizeText(fullName(c))));
+  importList=list.map(c=>{const k=normalizeText(fullName(c)),dup=seen.has(k);seen.add(k);return {...c,dup}});
+  if(!importList.length){openSheet(`<h3>Nenhum contato encontrado</h3><p>Confira se o arquivo tem nome e telefone.</p><button class="btn sec full" onclick="closeSheet()">Fechar</button>`);return}
+  openSheet(`<h3>${importList.filter(c=>!c.dup).length} contatos para importar</h3>
+  ${importList.map((c,i)=>`<label class="item"><input type="checkbox" id="imp${i}" ${c.dup?"disabled":"checked"}><div><b>${esc(fullName(c))}</b><small>${c.dup?"Já cadastrada":esc(c.phone)}</small></div></label>`).join("")}
+  <button class="btn full" onclick="confirmImport()">Importar selecionadas</button><button class="btn sec full" onclick="closeSheet()">Cancelar</button>`);
+}
+async function confirmImport(){
+  const sel=importList.filter((c,i)=>!c.dup&&$("imp"+i)?.checked);
+  if(!sel.length){closeSheet();return}
+  if(!clientsLocal){const r=await db.from("clients").insert(sel.map(c=>({first_name:c.first,last_name:c.last,phone:c.phone})));if(r.error){showError(r.error);return}await loadClients()}
+  else{sel.forEach((c,i)=>clients.push({id:Date.now()+i,first:c.first,last:c.last,phone:c.phone}));saveLocalClients()}
+  closeSheet();toast(`${sel.length} clientes importadas`);renderAll();
 }
 clearForm();
 loadData();
