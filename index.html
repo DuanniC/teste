@@ -12944,7 +12944,7 @@ create policy "usuario ve sua wishlist" on wishlist
     h += '<div class="pf-section" style="font-size:20px;margin-top:22px">Abandonados</div>';
     h += ys.aband.length ? coverStrip(ys.aband, true) : '<div class="pf-empty">Nenhum livro abandonado' + abLabel + ' ✦</div>';
 
-    h += '<div class="pf-section">Configurações</div><div class="pf-set">' +
+    h += '<div class="pf-section">Configurações</div><div class="pf-set">' + (window.wrappedSettingsHTML ? window.wrappedSettingsHTML() : '') +
       '<button onclick="openGenresModal()"><span class="pf-ico" style="background:#ddd0f5">🏷️</span><span>Gêneros, sequências e aparência<small>Gerenciar gêneros, renomear sequências, feminino/masculino</small></span></button>' +
       '<button onclick="forceSync()"><span class="pf-ico" style="background:#c2d6f6">↻</span><span>Sincronizar agora<small>Atualiza seus dados com a nuvem</small></span></button>' +
       '<button onclick="exportHtml()"><span class="pf-ico" style="background:#cfe3b0">⬇</span><span>Baixar backup (HTML)<small>Uma cópia dos seus livros</small></span></button>' +
@@ -13040,6 +13040,10 @@ create policy "usuario ve sua wishlist" on wishlist
   function ymd(d) { return /^\d{4}-\d{2}-\d{2}/.test(d || '') ? String(d).slice(0, 10) : null; }
   function utc(s) { return Date.parse(s + 'T00:00:00Z'); }
   function p2(n) { return (n < 10 ? '0' : '') + n; }
+  function todayStr() { var d = new Date(); return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()); }
+  function seen(y) { try { return !!localStorage.getItem('minha_estante_wr_seen_' + uid() + '_' + y); } catch (e) { return false; } }
+  function avail(y) { return todayStr() >= y + '-12-31'; }                       // liberada a partir de 31/12
+  function inWin(y) { var t = todayStr(); return t >= y + '-12-31' && t <= (Number(y) + 1) + '-02-01' && !seen(y); } // destaque no Perfil até 01/02, só se ainda não abriu
   function dayOf(iso) { var d = new Date(iso); return isNaN(d) ? null : d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()); }
   function nf(n, d) { return Number(n).toLocaleString('pt-BR', { maximumFractionDigits: d || 0, minimumFractionDigits: d || 0 }); }
   function uid() { try { return (currentUser && currentUser.id) || 'local'; } catch (e) { return 'local'; } }
@@ -13198,11 +13202,11 @@ create policy "usuario ve sua wishlist" on wishlist
 
   /* ---------- telas ---------- */
   function num(n, d) { return '<b class="wr-num" data-n="' + n + '" data-d="' + (d || 0) + '">0</b>'; }
-  function covers(list) {
+  function covers(list, only) {
     return '<div class="wr-covers">' + list.map(function (b) {
       var u = cover(b);
       return '<div class="wr-cvw">' + (u ? '<img class="wr-cover" src="' + esc(u) + '" alt="">' : '<div class="wr-cover wr-nocover">' + esc(b.t) + '</div>') +
-        '<div class="wr-bt">' + esc(b.t) + '</div><div class="wr-ba">' + esc(b.a || '') + '</div></div>';
+        (only ? '' : '<div class="wr-bt">' + esc(b.t) + '</div><div class="wr-ba">' + esc(b.a || '') + '</div>') + '</div>';
     }).join('') + '</div>';
   }
   function scr(k, emoji, title, body) { return '<div class="wr-emoji">' + emoji + '</div><div class="wr-k">' + k + '</div>' + (title ? '<h2 class="wr-h">' + title + '</h2>' : '') + body; }
@@ -13216,7 +13220,7 @@ create policy "usuario ve sua wishlist" on wishlist
       S.push(scr('Ainda sem histórias', '🌱', 'Nenhum livro concluído em ' + Y, '<p class="wr-p">Quando houver leituras finalizadas no ano, a retrospectiva aparece aqui.</p>'));
     } else {
       S.push(scr('Livros concluídos', '📖', '', '<div class="wr-big">' + num(R.n) + '</div><p class="wr-p">livro' + (R.n > 1 ? 's' : '') + ' em ' + Y + (R.pages ? ' · ' + nf(R.pages) + ' páginas' : '') + '</p>'));
-      if (R.top) S.push(scr('Livro do ano', '🏆', '', covers(R.top) + '<p class="wr-p">Nota máxima e favorito do ano.</p>'));
+      if (R.top) S.push(scr('Livro do ano', '🏆', '', covers(R.top, true) + '<p class="wr-p">Nota máxima e favorito do ano.</p>'));
       if (R.fast) S.push(scr('Amor à primeira página', '💘', '', covers([R.fast.b]) + '<p class="wr-p">Foi o livro lido mais depressa, em relação às páginas.<br><b>' + speedSub(R.fast, R) + '</b></p>'));
       if (R.slow) S.push(scr('Leitura sem pressa', '🐢', '', covers([R.slow.b]) + '<p class="wr-p">Aquele que você saboreou com calma.<br><b>' + speedSub(R.slow, R) + '</b></p>'));
       if (R.marathon) S.push(scr('Maratona literária', '🏃', '<span class="wr-cap">' + MN[R.marathon.m] + '</span>', '<div class="wr-big">' + num(R.marathon.n) + '</div><p class="wr-p">livros concluídos no mês</p>'));
@@ -13306,7 +13310,8 @@ create policy "usuario ve sua wishlist" on wishlist
   }
   async function open(year, isTest) {
     test = !!isTest; year = parseInt(year, 10);
-    if (!test && year >= NOW) return; // só libera depois de 31/12
+    if (!test && !avail(year)) return; // libera a partir de 31/12
+    if (!test) { try { localStorage.setItem('minha_estante_wr_seen_' + uid() + '_' + year, '1'); } catch (e) {} } // já abriu: vai para Configurações
     await loadSessions();
     D = compute(year); steps = build(D); idx = 0;
     ensureOverlay(); $('wrBadge').hidden = !test;
@@ -13316,35 +13321,69 @@ create policy "usuario ve sua wishlist" on wishlist
   function close() {
     var o = $('wrOverlay'); if (o) o.classList.remove('open');
     document.body.style.overflow = '';
+    try { var pp = document.getElementById('profilePage'); if (pp && pp.classList.contains('open') && window.renderAll) window.renderAll(); } catch (e) {}
   }
 
   /* ---------- entrada no Perfil ---------- */
   window.wrappedEntryHTML = function () {
     try {
-      var years = yearsWithData(), past = years.filter(function (y) { return Number(y) < NOW; });
-      var testYears = isDuanni() ? years.slice() : [];
-      if (isDuanni() && testYears.indexOf(String(NOW)) < 0) testYears.unshift(String(NOW));
-      if (!years.length && !testYears.length) return '';
-      var h = '<div class="wr-entry"><div class="pf-section" style="margin-top:6px">Retrospectiva Literária</div>';
-      if (past.length) {
-        h += '<div class="pf-section-sub">Reviva cada ano de leituras</div>' + past.map(function (y) {
+      var years = yearsWithData(), win = years.filter(inWin), inner = '';
+      if (win.length) {
+        inner += '<div class="pf-section-sub">Reviva o seu ano de leituras</div>' + win.map(function (y) {
           return '<button class="wr-open" data-wr="' + y + '"><span class="wr-open-ico">✨</span><span>Retrospectiva ' + y + '<small>Toque para reviver seu ano</small></span></button>';
         }).join('');
-      } else if (years.length) {
-        h += '<div class="pf-empty">A retrospectiva de ' + NOW + ' será liberada em 01/01/' + (NOW + 1) + ' ✦</div>';
+      } else if (years.indexOf(String(NOW)) >= 0 && !avail(NOW)) {
+        inner += '<div class="pf-empty">A retrospectiva de ' + NOW + ' será liberada em 31/12/' + NOW + ' ✦</div>';
       }
-      if (testYears.length) {
-        h += '<div class="wr-testbox"><div class="wr-testk">🧪 Teste · só para o seu perfil</div><div class="pf-years">' +
-          testYears.map(function (y) { return '<button class="pf-chip" data-wr-test="' + y + '">Testar ' + y + '</button>'; }).join('') + '</div></div>';
+      if (isDuanni()) {
+        var ty = years.slice(); if (ty.indexOf(String(NOW)) < 0) ty.unshift(String(NOW));
+        inner += '<div class="wr-testbox"><div class="wr-testk">🧪 Teste · só para o seu perfil</div><div class="pf-years">' +
+          ty.map(function (y) { return '<button class="pf-chip" data-wr-test="' + y + '">Testar ' + y + '</button>'; }).join('') + '</div></div>';
       }
-      return h + '</div>';
+      return inner ? '<div class="wr-entry"><div class="pf-section" style="margin-top:6px">Retrospectiva Literária</div>' + inner + '</div>' : '';
     } catch (e) { console.warn('[retrospectiva]', e); return ''; }
+  };
+  // anos que já saíram da janela (depois de 01/02) ficam em Configurações
+  window.wrappedSettingsHTML = function () {
+    try {
+      if (!yearsWithData().some(function (y) { return avail(y) && !inWin(y); })) return '';
+      return '<button onclick="wrOpenList()"><span class="pf-ico" style="background:#ddd0f5">✨</span><span>Retrospectivas literárias<small>Reveja os anos anteriores</small></span></button>';
+    } catch (e) { return ''; }
+  };
+  window.wrOpenList = function () {
+    var ys = yearsWithData().filter(function (y) { return avail(y) && !inWin(y); });
+    test = false; D = { year: 0 }; closing = -1; idx = 0;
+    steps = ['<div class="wr-emoji">✨</div><div class="wr-k">Retrospectivas literárias</div><div class="wr-opts">' +
+      ys.map(function (y) { return '<button class="wr-opt" data-wr="' + y + '">📖 Retrospectiva ' + y + '</button>'; }).join('') + '</div>'];
+    ensureOverlay(); $('wrBadge').hidden = true; document.body.style.overflow = 'hidden';
+    show(); $('wrNav').style.display = 'none'; $('wrProg').innerHTML = '';
   };
   document.addEventListener('click', function (e) {
     var a = e.target.closest && e.target.closest('[data-wr]'), t = e.target.closest && e.target.closest('[data-wr-test]');
     if (a) open(a.getAttribute('data-wr'), false);
     else if (t && isDuanni()) open(t.getAttribute('data-wr-test'), true);
   });
+  var autoDone = false;
+  function autoCheck() {
+    if (autoDone) return;
+    try {
+      if (!currentUser || !(state.books || []).length) return;
+      var t = new Date(), Y = null;
+      if (t.getMonth() === 11 && t.getDate() === 31) Y = t.getFullYear();
+      else if (t.getMonth() === 0 || (t.getMonth() === 1 && t.getDate() === 1)) Y = t.getFullYear() - 1;
+      if (Y == null || yearsWithData().indexOf(String(Y)) < 0) return;
+      var key = 'minha_estante_wr_seen_' + uid() + '_' + Y;
+      if (localStorage.getItem(key)) return;
+      autoDone = true;
+      setTimeout(function () {
+        if ($('wrOverlay') && $('wrOverlay').classList.contains('open')) return;
+        try { localStorage.setItem(key, '1'); } catch (e) {}
+        open(Y, false);
+      }, 1500);
+    } catch (e) {}
+  }
+  var _ra = window.renderAll;
+  if (typeof _ra === 'function') window.renderAll = function () { var r = _ra.apply(this, arguments); autoCheck(); return r; };
   window.__wrappedCompute = compute; // útil para depuração
 })();
 </script>
