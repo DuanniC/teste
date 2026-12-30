@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com https://apis.google.com; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com data:; img-src https: data: blob:; connect-src 'self' https://*.googleapis.com https://www.gstatic.com https://api.jsonbin.io; frame-src https://receitas-8347e.firebaseapp.com https://accounts.google.com https://apis.google.com; manifest-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com https://apis.google.com; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com data:; img-src https: data: blob:; connect-src 'self' https://*.googleapis.com https://www.gstatic.com; frame-src https://receitas-8347e.firebaseapp.com https://accounts.google.com https://apis.google.com; manifest-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, viewport-fit=cover">
 <!-- PWA + ícones (Le Petit Chef) -->
@@ -504,54 +504,6 @@ input,select,textarea{font-size:max(16px,1rem) !important;}
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script>
-/* ====== CONFIGURAÇÃO DO JSONBIN.IO ======
-   1) Crie uma conta grátis em https://jsonbin.io
-   2) No painel, vá em "API Keys" e copie sua X-MASTER-KEY, cole abaixo.
-   3) Deixe JSONBIN_BIN_ID vazio ('') na primeira vez que abrir o app.
-      O app vai criar o "bin" sozinho e mostrar um alerta com o ID.
-      Copie esse ID e cole aqui embaixo, assim o mesmo bin (mesmas receitas)
-      é usado sempre, em qualquer dispositivo/navegador.
-   Depois de preencher, salve o arquivo e suba pro GitHub. */
-const JSONBIN_API_KEY = '$2a$10$/kQFQFwoTsiJVzWAzDam0OGSBs8OFoK/REFReE74lP4zvvo56Q9Pe';
-let JSONBIN_BIN_ID = '6aa7d410ac6210605acb0aa4'; // depois do primeiro uso, cole aqui o ID do bin criado
-const JSONBIN_BASE = 'https://api.jsonbin.io/v3/b';
-
-async function jsonbinCreateBin(data, name){
-  const res = await fetch(JSONBIN_BASE, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'X-Master-Key': JSONBIN_API_KEY,
-      'X-Bin-Name': name || 'le-petit-chef-recipes'
-    },
-    body: JSON.stringify(data)
-  });
-  if(!res.ok) throw new Error('Falha ao criar o bin (status '+res.status+')');
-  const json = await res.json();
-  return json.metadata.id;
-}
-async function jsonbinRead(id){
-  const res = await fetch(`${JSONBIN_BASE}/${id || JSONBIN_BIN_ID}/latest`, {
-    headers: { 'X-Master-Key': JSONBIN_API_KEY }
-  });
-  if(!res.ok) throw new Error('Falha ao ler o bin (status '+res.status+')');
-  const json = await res.json();
-  return json.record;
-}
-async function jsonbinWrite(data, id){
-  const res = await fetch(`${JSONBIN_BASE}/${id || JSONBIN_BIN_ID}`, {
-    method: 'PUT',
-    headers: {
-      'Content-Type': 'application/json',
-      'X-Master-Key': JSONBIN_API_KEY
-    },
-    body: JSON.stringify(data)
-  });
-  if(!res.ok) throw new Error('Falha ao salvar no bin (status '+res.status+')');
-  return res.json();
-}
-</script>
-<script>
 const STORAGE_KEY = 'minhas_receitas_v2';
 let recipes = [];
 let activeFilter = null;
@@ -624,15 +576,13 @@ function renderStepText(text, ingredients, mult, asHtml){
 }
 
 /* ===== FIREBASE =====
-   Cole aqui o firebaseConfig do seu projeto. Enquanto apiKey estiver vazio,
-   o app continua usando o JSONBin. */
+   Configuração pública do projeto; o acesso é protegido pelo login e pelas regras. */
 const FIREBASE_CONFIG = {
   apiKey: 'AIzaSyCH-r99W7MqD8W38a81rXjW7NXTru5Lo-Q',
   authDomain: 'receitas-8347e.firebaseapp.com',
   projectId: 'receitas-8347e',
   appId: '1:1092922307730:web:2ed6f09be30e089a4a624b'
 };
-const USE_FIREBASE = !!FIREBASE_CONFIG.apiKey;
 let fbDb = null, fbAuth = null;
 let fbSaved = new Map(); // id -> receita como está no banco
 let fbQueue = Promise.resolve();
@@ -668,32 +618,9 @@ function fbStep(etapa, promise){
   ]).finally(()=>clearTimeout(t));
 }
 
-/* Copia as receitas do JSONBin uma única vez. O JSONBin não é alterado. */
-async function fbMigrate(){
-  const marker=fbDb.collection('meta').doc('migracao');
-  if((await fbStep('ler o Firestore', marker.get({source:'server'}))).exists) return;
-  const data=await fbStep('ler o JSONBin', jsonbinRead());
-  const list=Array.isArray(data)?data:(data&&data.recipes);
-  if(!Array.isArray(list)) throw new Error('formato inesperado no JSONBin');
-  const clean=JSON.parse(JSON.stringify(list.filter(r=>r&&!r._empty)));
-  if(clean.length>499) throw new Error('mais de 499 receitas');
-  const used=new Set();
-  const batch=fbDb.batch();
-  clean.forEach((r,idx)=>{
-    let id=String(r.id||'r_'+idx).replace(/\//g,'_');
-    while(used.has(id)) id+='_'+idx;
-    used.add(id); r.id=id;
-    if(r.order==null) r.order=idx;
-    batch.set(fbDb.collection('recipes').doc(id), r);
-  });
-  batch.set(marker,{total:clean.length, data:new Date().toISOString()});
-  await fbStep('copiar as receitas', batch.commit());
-}
-
 async function fbLoad(){
   fbMessage('Carregando receitas...');
   try{
-    await fbMigrate();
     const snap=await fbStep('buscar as receitas', fbDb.collection('recipes').get());
     recipes=snap.docs.map(d=>d.data()).sort((a,b)=>(a.order||0)-(b.order||0));
     fbSaved=new Map(recipes.map(r=>[r.id, JSON.stringify(r)]));
@@ -722,45 +649,16 @@ function fbPersist(){
 
 /* Receitas: sempre lidas e gravadas no banco. Nenhuma receita é guardada no aparelho. */
 let dbReady = false; // só permite gravar depois de ler os dados com sucesso
-function recipesPayload(){ return recipes.length ? recipes : [{_empty:true}]; } // JSONBin rejeita bin em branco
 async function loadRecipes(){
-  if(USE_FIREBASE) return fbStart();
-  const grid=document.getElementById('grid');
-  grid.innerHTML='<p style="color:var(--ink-soft);grid-column:1/-1;">Carregando receitas...</p>';
-  try{
-    const data = await jsonbinRead();
-    let needsWrite = false;
-    if(Array.isArray(data)){
-      recipes = data.filter(r=>r && !r._empty);
-    } else if(data && Array.isArray(data.recipes)){
-      recipes = data.recipes.filter(r=>r && !r._empty); // formato antigo: volta para lista simples
-      needsWrite = true;
-    } else {
-      // Formato desconhecido: NUNCA sobrescrever. Mostra erro e não grava nada.
-      throw new Error('formato inesperado no bin — nada foi alterado');
-    }
-    if(recipes.some(r=>r.order==null)){
-      recipes.forEach((r,idx)=>{ if(r.order==null) r.order=idx; });
-      needsWrite = true;
-    }
-    dbReady = true;
-    if(needsWrite) await jsonbinWrite(recipesPayload());
-  }catch(err){
-    grid.innerHTML=`<p style="color:var(--brick-dark);grid-column:1/-1;">Não foi possível conectar ao banco. (${escapeHtml(err.message)})</p>`;
-    console.error(err);
-    return;
-  }
-  render();
+  fbStart();
 }
 async function persistRecipes(){
   if(!dbReady) return;
-  if(USE_FIREBASE) return fbPersist();
-  try{ await jsonbinWrite(recipesPayload()); }
-  catch(err){ alert('Erro ao salvar no banco: '+err.message); console.error(err); }
+  return fbPersist();
 }
 async function saveRecipeToDb(r){
   // O array `recipes` já foi atualizado em memória antes desta chamada;
-  // no JSONBin salvamos sempre a lista inteira de uma vez.
+  // grava apenas o que mudou.
   await persistRecipes();
 }
 function duplicateRecipe(r){
