@@ -659,11 +659,20 @@ function fbStart(){
   });
 }
 
+/* Evita carregamento sem fim: informa a etapa que não respondeu. */
+function fbStep(etapa, promise){
+  let t;
+  return Promise.race([
+    promise.catch(err=>{ throw new Error(etapa+': '+err.message); }),
+    new Promise((_,no)=>{ t=setTimeout(()=>no(new Error(etapa+': sem resposta em 20 segundos')),20000); })
+  ]).finally(()=>clearTimeout(t));
+}
+
 /* Copia as receitas do JSONBin uma única vez. O JSONBin não é alterado. */
 async function fbMigrate(){
   const marker=fbDb.collection('meta').doc('migracao');
-  if((await marker.get({source:'server'})).exists) return;
-  const data=await jsonbinRead();
+  if((await fbStep('ler o Firestore', marker.get({source:'server'}))).exists) return;
+  const data=await fbStep('ler o JSONBin', jsonbinRead());
   const list=Array.isArray(data)?data:(data&&data.recipes);
   if(!Array.isArray(list)) throw new Error('formato inesperado no JSONBin');
   const clean=JSON.parse(JSON.stringify(list.filter(r=>r&&!r._empty)));
@@ -678,14 +687,14 @@ async function fbMigrate(){
     batch.set(fbDb.collection('recipes').doc(id), r);
   });
   batch.set(marker,{total:clean.length, data:new Date().toISOString()});
-  await batch.commit();
+  await fbStep('copiar as receitas', batch.commit());
 }
 
 async function fbLoad(){
   fbMessage('Carregando receitas...');
   try{
     await fbMigrate();
-    const snap=await fbDb.collection('recipes').get();
+    const snap=await fbStep('buscar as receitas', fbDb.collection('recipes').get());
     recipes=snap.docs.map(d=>d.data()).sort((a,b)=>(a.order||0)-(b.order||0));
     fbSaved=new Map(recipes.map(r=>[r.id, JSON.stringify(r)]));
     dbReady=true;
