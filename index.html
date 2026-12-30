@@ -407,6 +407,9 @@ input,select,textarea{font-size:max(16px,1rem) !important;}
 .pan-sum b{display:block;font-size:1.15rem;color:var(--rasp);}
 .pan-sum .scale-btn{background:var(--rasp);color:#fff;margin-top:8px;}
 #pantryContent .tabs-wrap,#pantryContent .tabs{position:static;}
+.pan-ficha{grid-column:1/-1;font-size:.85rem;color:var(--ink-soft);}
+.pan-ficha label{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:6px;}
+.pan-ficha input,.pan-ficha select{font:inherit;font-size:16px;width:130px;padding:6px 10px;border-radius:12px;border:2px solid var(--line);}
 .pan-row{display:grid;grid-template-columns:1fr auto;gap:4px 10px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line);}
 .pan-row strong{display:block;}
 .pan-row small{color:var(--ink-soft);}
@@ -898,56 +901,153 @@ function flushPantry(){
   }).catch(err=>{ console.error(err); pantryStatus('ERRO: o estoque não foi salvo ('+err.message+')'); });
 }
 document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='hidden') flushPantry(); });
-function normName(s){ return String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim().split(/\s+/).map(w=>w.length>3?w.replace(/s$/,''):w).join(' '); }
+/* ===== Base de ingredientes: nome | sinônimos | categoria (s sólido, l líquido, c corante, u contável) | g por ml (aprox.) ===== */
+const BASE=`açúcar refinado|açúcar,açúcar branco,açúcar comum|s|0.75
+açúcar cristal||s
+açúcar mascavo|mascavo|s
+açúcar de confeiteiro|açúcar impalpável,glaçúcar|s
+farinha de trigo|farinha,trigo|s|0.5
+amido de milho|maisena,maizena,amido|s
+manteiga||s
+manteiga com sal||s
+manteiga sem sal||s
+leite|leite integral|l|1.03
+água||l|1
+óleo|óleo de soja,óleo vegetal|l|0.92
+mel||l|1.42
+leite condensado||s
+creme de leite||s
+nutella|creme de avelã|s
+cacau em pó|cacau,cacau em pó 100%|s
+cacau black|cacau em pó black|s
+chocolate amargo||s
+chocolate meio amargo||s
+chocolate ao leite||s
+chocolate branco||s
+ovo||u
+sal|sal refinado|s
+bicarbonato de sódio|bicarbonato|s
+fermento em pó|fermento químico,fermento químico em pó|s
+essência de baunilha|baunilha,extrato de baunilha|l
+biscoito maisena|biscoito maizena|s
+biscoito oreo|oreo|s`;
+const CATS={s:['Secos, doces e laticínios',['g','kg','unidade']],l:['Líquidos',['ml','L','unidade']],c:['Corantes',['g','ml','unidade']],u:['Contáveis',['unidade']],x:['Outros',['g','kg','ml','L','unidade']]};
+function normName(s){
+  return String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9%]+/g,' ').trim().split(' ')
+    .filter(w=>!['de','da','do','em'].includes(w))
+    .map(w=>w.replace(/oes$/,'ao').replace(/(.{2,}[^s])s$/,'$1')).map(w=>w==='bolacha'?'biscoito':w).join(' ');
+}
+const INDEX={}, ALIAS={};
+BASE.split('\n').forEach(l=>{
+  const [name,syn,cat,dens]=l.split('|'), id=normName(name);
+  INDEX[id]={name,syn,cat,dens:Number(dens)||0};
+  [name,...syn.split(',')].filter(Boolean).forEach(s=>ALIAS[normName(s)]=id);
+});
+function ingId(name){
+  const n=normName(name); let id=ALIAS[n]||n;
+  for(let i=0;i<3&&pantry[id]&&pantry[id].same;i++) id=pantry[id].same;
+  return id;
+}
+/* Estoque do ingrediente, aproveitando o que foi salvo no formato anterior */
+function stock(id){
+  if(pantry[id]) return pantry[id];
+  const k=Object.keys(pantry).find(k=>k.includes('|')&&parseQty(pantry[k].qty)>0&&ingId(k.split('|')[0])===id);
+  if(!k) return {};
+  const u=unitInfo(pantry[k].unit), q=parseQty(pantry[k].qty)*u.factor;
+  return {qty:String(q), unit:u.dim==='massa'?'g':u.dim==='volume'?'ml':'unidade'};
+}
+function ficha(id,name){
+  const b=INDEX[id]||{}, p=stock(id);
+  const own=parseQty(p.dens);
+  return {name:b.name||name, syn:b.syn||'', cat:b.cat||(id.startsWith('corante')?'c':'x'), dens:own||b.dens||0, approx:!own&&!!b.dens, g:parseQty(p.g), ml:parseQty(p.ml)};
+}
 function unitInfo(u){
   const x=UNITS.find(a=>a.value===u||a.singular===u||a.plural===u);
-  const v=x?x.value:(normName(u)||'unidade');
-  const c=CONV[v]; return {unit:v, family:c?c[0]:v, factor:c?c[1]:1};
+  const v=x?x.value:(normName(u)||'unidade'), c=CONV[v];
+  if(c) return {unit:v,dim:c[0],factor:c[1]};
+  return {unit:v,dim:['unidade','lata','caixa','pacote'].includes(v)?'un':v,factor:1};
 }
-/* Soma o ingrediente repetido na mesma receita (ex.: açúcar na massa e na cobertura) */
+/* Converte entre massa, volume e embalagem. Devolve null quando falta referência. */
+function convert(q,from,to,f){
+  if(from===to||q===0) return q;
+  let g=null, ml=null;
+  if(from==='massa') g=q;
+  if(from==='volume') ml=q;
+  if(from==='un'){ if(f.g) g=q*f.g; if(f.ml) ml=q*f.ml; }
+  if(g===null&&ml!==null&&f.dens) g=ml*f.dens;
+  if(ml===null&&g!==null&&f.dens) ml=g/f.dens;
+  if(to==='massa') return g;
+  if(to==='volume') return ml;
+  if(to==='un') return g!==null&&f.g?g/f.g:ml!==null&&f.ml?ml/f.ml:null;
+  return null;
+}
+/* Junta as linhas do mesmo ingrediente, na unidade da primeira ocorrência */
 function recipeNeeds(r){
   const m=new Map();
   (r.ingredients||[]).forEach(i=>{
     const q=parseQty(i.qty), name=(i.name||'').trim();
     if(!name||!(q>0)) return;
-    const u=unitInfo(i.unit), key=normName(name)+'|'+u.family;
-    if(!m.has(key)) m.set(key,{key,name,unit:u.unit,family:u.family,factor:u.factor,base:0});
-    m.get(key).base+=q*u.factor;
+    const id=ingId(name), u=unitInfo(i.unit), f=ficha(id,name);
+    if(!m.has(id)) m.set(id,{key:id,name:f.name,unit:u.unit,dim:u.dim,factor:u.factor,base:0,bad:false});
+    const n=m.get(id), v=convert(q*u.factor,u.dim,n.dim,f);
+    if(v===null) n.bad=true; else n.base+=v;
   });
   return [...m.values()];
 }
-function haveBase(key){ const p=pantry[key]; return p ? Math.max(0,parseQty(p.qty))*unitInfo(p.unit).factor : 0; }
-/* O ingrediente limitante é o de menor proporção tenho/preciso. Arredonda para baixo. */
+function haveFor(n){
+  const p=stock(n.key), q=Math.max(0,parseQty(p.qty)), u=unitInfo(p.unit||n.unit);
+  return convert(q*u.factor,u.dim,n.dim,ficha(n.key,n.name));
+}
 function analyze(r){
   const needs=recipeNeeds(r);
-  const ratios=needs.map(n=>haveBase(n.key)/n.base);
-  const min=needs.length?Math.min(...ratios):0;
-  return {needs, max:Math.floor(min*100+1e-7)/100, limits:needs.filter((n,i)=>ratios[i]<=min+1e-9)};
+  needs.forEach(n=>{ n.have=haveFor(n); if(n.have===null) n.bad=true; });
+  const ok=needs.filter(n=>!n.bad), unknown=needs.filter(n=>n.bad);
+  const min=ok.length?Math.min(...ok.map(n=>n.have/n.base)):0;
+  const none=ok.length&&min===0;
+  return {needs, unknown, none, max:unknown.length?0:Math.floor(min*100+1e-7)/100, limits:ok.filter(n=>n.have/n.base<=min+1e-9)};
 }
 function fmtBase(base,n){ const q=base/n.factor; return `${formatQty(q)} ${unitLabel(n.unit,q)}`; }
 function fmtBuy(base,n){
+  const f=ficha(n.key,n.name);
   let q=base/n.factor;
   q=DISCRETE.includes(n.unit)?Math.ceil(q-1e-7):Math.ceil(q*100-1e-7)/100;
-  return `${formatQty(q)} ${unitLabel(n.unit,q)}`;
+  let s=`${formatQty(q)} ${unitLabel(n.unit,q)}`;
+  const size=n.dim==='massa'?f.g:n.dim==='volume'?f.ml:0;
+  if(size){ const k=Math.ceil(base/size-1e-7); s+=` (${k} ${unitLabel('unidade',k)} de ${formatQty(size)} ${n.dim==='massa'?'g':'ml'})`; }
+  return s;
 }
 function maxText(a){
   if(!a.needs.length) return 'Sem quantidades cadastradas para calcular';
+  if(a.none) return 'Ainda não dá para fazer';
+  if(a.unknown.length) return 'Preciso de uma referência para: '+a.unknown.map(n=>n.name).join(', ');
   if(a.max<=0) return 'Ainda não dá para fazer';
   const full=Math.floor(a.max);
   if(!full) return `Dá para fazer ${formatQty(a.max)} receita`;
   return `Dá para fazer ${full} ${full>1?'receitas completas':'receita completa'}`+(a.max>full?` (até ${formatQty(a.max)}x)`:'');
 }
-function pantryRow(n,onChange){
-  const p=pantry[n.key]||{qty:'',unit:n.unit};
-  const opts=CONV[n.unit]?Object.keys(CONV).filter(u=>CONV[u][0]===n.family):[n.unit];
+function pantryRow(n,onChange,relink){
+  const id=n.key, f=ficha(id,n.name), p=stock(id);
+  const opts=CATS[f.cat][1];
   const row=document.createElement('div'); row.className='pan-row';
-  row.innerHTML=`<div><strong>${escapeHtml(n.name)}</strong><small></small></div>
-    <div class="pan-in"><input inputmode="decimal" placeholder="tenho" aria-label="Quanto tenho de ${escapeHtml(n.name)}"><select aria-label="Unidade">${opts.map(u=>`<option value="${escapeHtml(u)}">${escapeHtml(unitLabel(u,2))}</option>`).join('')}</select></div>
-    <div class="pan-res"></div>`;
-  const inp=row.querySelector('input'), sel=row.querySelector('select');
-  inp.value=p.qty; sel.value=p.unit;
-  const save=()=>{ pantry[n.key]={qty:inp.value,unit:sel.value}; savePantry(n.key); onChange(); };
-  inp.addEventListener('input',save); sel.addEventListener('change',save);
+  const field=(k,label,v)=>`<label>${label} <input data-k="${k}" inputmode="decimal" value="${escapeHtml(v?String(v):'')}"></label>`;
+  row.innerHTML=`<div><strong>${escapeHtml(f.name)}</strong><small></small></div>
+    <div class="pan-in"><input class="q" inputmode="decimal" placeholder="tenho" aria-label="Quanto tenho de ${escapeHtml(f.name)}"><select class="u" aria-label="Unidade">${opts.map(u=>`<option value="${u}">${u==='unidade'?'unidades':unitLabel(u,2)}</option>`).join('')}</select></div>
+    <div class="pan-res"></div>
+    <details class="pan-ficha"><summary>Embalagem e conversões</summary>
+      <div>${CATS[f.cat][0]}${f.syn?'. Também chamado de: '+escapeHtml(f.syn.replace(/,/g,', ')):''}</div>
+      ${f.cat==='u'?'':field('g','1 unidade tem (g)',p.g)+field('ml','1 unidade tem (ml)',p.ml)+field('cup','1 xícara (240 ml) pesa (g)',f.dens?formatQty(f.dens*240):'')}
+      ${f.approx?'<div>Peso da xícara aproximado. Corrija se o seu for diferente.</div>':''}
+      ${relink?`<label>É o mesmo que <select data-k="same"><option value="">nenhum outro</option>${relink.filter(o=>o.key!==id).map(o=>`<option value="${escapeHtml(o.key)}">${escapeHtml(o.name)}</option>`).join('')}</select></label>`:''}
+    </details>`;
+  const inp=row.querySelector('.q'), sel=row.querySelector('.u');
+  inp.value=p.qty||''; if(opts.includes(p.unit)) sel.value=p.unit;
+  const write=extra=>{ pantry[id]={...stock(id),qty:inp.value,unit:sel.value,...extra}; savePantry(id); onChange(); };
+  inp.addEventListener('input',()=>write()); sel.addEventListener('change',()=>write());
+  row.querySelectorAll('[data-k]').forEach(el=>el.addEventListener('change',()=>{
+    const k=el.dataset.k;
+    write(k==='cup'?{dens:el.value?String(parseQty(el.value)/240):''}:{[k]:el.value});
+    if(k==='same') openPantry();
+  }));
   return row;
 }
 /* Aba "Tenho em casa" dentro da receita */
@@ -955,19 +1055,20 @@ function buildHomeTab(r,box,getMult,setMult){
   box.innerHTML='<div class="pan-sum" aria-live="polite"></div><div></div><small class="pan-status" role="status"></small>';
   const sum=box.firstChild, list=box.children[1];
   box.lastChild.textContent=pantryMsg;
-  const rows=recipeNeeds(r).map(n=>{ const el=pantryRow(n,update); list.appendChild(el); return el; });
+  const rows=recipeNeeds(r).map(n=>{ const el=pantryRow(n,()=>update()); list.appendChild(el); return el; });
   function update(){
     const a=analyze(r), mult=getMult(), target=Math.max(1,mult);
     sum.innerHTML=`<b>${escapeHtml(maxText(a))}</b>`
-      +(a.needs.length?`<div>Limitado por: ${a.limits.map(n=>escapeHtml(n.name)).join(', ')}</div>`:'')
+      +(a.limits.length&&!a.unknown.length?`<div>Limitado por: ${a.limits.map(n=>escapeHtml(n.name)).join(', ')}</div>`:'')
       +(a.max>0?`<button type="button" class="scale-btn">Ajustar receita para ${formatQty(a.max)}x</button>`:'');
     const btn=sum.querySelector('button'); if(btn) btn.onclick=()=>setMult(a.max);
     a.needs.forEach((n,i)=>{
-      const have=haveBase(n.key), use=n.base*mult, miss=n.base*target-have;
-      rows[i].classList.toggle('limit',a.limits.some(l=>l.key===n.key));
-      rows[i].querySelector('small').textContent=`Para ${formatQty(mult)}x: ${fmtBase(use,n)}`;
-      rows[i].querySelector('.pan-res').innerHTML=
-        (have>=use-1e-7?`Sobra ${fmtBase(Math.max(0,have-use),n)}. `:`<span class="miss">Não basta para ${formatQty(mult)}x.</span> `)
+      const res=rows[i].querySelector('.pan-res');
+      rows[i].classList.toggle('limit',!n.bad&&a.limits.some(l=>l.key===n.key));
+      rows[i].querySelector('small').textContent=n.bad?'Unidades diferentes':`Para ${formatQty(mult)}x: ${fmtBase(n.base*mult,n)}`;
+      if(n.bad){ res.innerHTML='<span class="miss">Falta referência: preencha “Embalagem e conversões”.</span>'; return; }
+      const use=n.base*mult, miss=n.base*target-n.have;
+      res.innerHTML=(n.have>=use-1e-7?`Sobra ${fmtBase(Math.max(0,n.have-use),n)}. `:`<span class="miss">Não basta para ${formatQty(mult)}x.</span> `)
         +(miss>1e-7?`<span class="miss">Comprar ${fmtBuy(miss,n)} para ${formatQty(target)}x.</span>`:'');
     });
   }
@@ -983,13 +1084,14 @@ function openPantry(){
   c.lastElementChild.textContent=pantryMsg;
   const all=new Map();
   recipes.forEach(r=>recipeNeeds(r).forEach(n=>{ if(!all.has(n.key)) all.set(n.key,n); }));
-  [...all.values()].sort((a,b)=>a.name.localeCompare(b.name,'pt-BR')).forEach(n=>panes[0].appendChild(pantryRow(n,()=>{})));
+  const list=[...all.values()].sort((a,b)=>a.name.localeCompare(b.name,'pt-BR'));
+  list.forEach(n=>panes[0].appendChild(pantryRow(n,()=>{},list)));
   if(!all.size) panes[0].textContent='Cadastre receitas com quantidades para começar.';
   function results(){
     panes[1].innerHTML='';
     recipes.map(r=>({r,a:analyze(r)})).sort((x,y)=>y.a.max-x.a.max).forEach(({r,a})=>{
       const b=document.createElement('button'); b.type='button'; b.className='pan-card';
-      const miss=a.needs.filter(n=>n.base-haveBase(n.key)>1e-7).map(n=>`${fmtBuy(n.base-haveBase(n.key),n)} de ${n.name}`);
+      const miss=a.needs.filter(n=>!n.bad&&n.base-n.have>1e-7).map(n=>`${fmtBuy(n.base-n.have,n)} de ${n.name}`);
       b.innerHTML=`<b>${escapeHtml(r.title)}</b>${escapeHtml(maxText(a))}`+(miss.length?`<br><small>Para 1 completa, comprar: ${escapeHtml(miss.join(', '))}</small>`:'');
       b.onclick=()=>{ closePantry(); openDetail(r,true); };
       panes[1].appendChild(b);
@@ -1571,29 +1673,32 @@ function closeShop(){ document.getElementById('shopOverlay').classList.remove('s
 function generateShopList(ids, multByRecipe){
   multByRecipe = multByRecipe || {};
   // Merge by ingredient name, somando quantidade por unidade (já escalada) e mantendo marcas
-  const merged={};
+  const merged=new Map(), brands={};
+  const all=[];
   recipes.filter(r=>ids.includes(r.id)).forEach(r=>{
-    const mult = multByRecipe[r.id] || 1;
-    r.ingredients.forEach(ing=>{
-      const key=(ing.name||'').trim().toLowerCase();
-      if(!key) return;
-      if(!merged[key]) merged[key]={ name:ing.name.trim(), brands:new Set(), qtyByUnit:{} };
-      if(ing.brand && ing.brand.trim()) merged[key].brands.add(ing.brand.trim());
-      const unit = ing.unit || '';
-      const q = parseQty(ing.qty) * mult;
-      merged[key].qtyByUnit[unit] = (merged[key].qtyByUnit[unit]||0) + q;
+    const mult=multByRecipe[r.id]||1;
+    (r.ingredients||[]).forEach(ing=>{
+      if(!(ing.name||'').trim()) return;
+      all.push({...ing, qty:parseQty(ing.qty)*mult});
+      if(ing.brand&&ing.brand.trim()) (brands[ingId(ing.name)]=brands[ingId(ing.name)]||new Set()).add(ing.brand.trim());
     });
   });
-  const items=Object.values(merged).map(it=>{
-    const totalQty = Object.entries(it.qtyByUnit)
-      .map(([unit,q])=>`${formatQty(q)} ${unitLabel(unit,q)}`)
-      .join(' + ');
-    return {
-      name:it.name,
-      brand:Array.from(it.brands).join(' / '),
-      totalQty,
-      missingQty:totalQty
-    };
+  all.forEach(i=>{
+    const id=ingId(i.name), u=unitInfo(i.unit), f=ficha(id,i.name.trim()), q=i.qty*u.factor;
+    if(!merged.has(id)) merged.set(id,{key:id,name:f.name,parts:[]});
+    const parts=merged.get(id).parts;
+    const part=parts.find(n=>convert(q,u.dim,n.dim,f)!==null);
+    if(part) part.base+=convert(q,u.dim,part.dim,f);
+    else parts.push({key:id,name:f.name,unit:u.unit,dim:u.dim,factor:u.factor,base:q});
+  });
+  const covered=[];
+  const items=[];
+  merged.forEach(it=>{
+    const one=it.parts.length===1?it.parts[0]:null;
+    const have=one?haveFor(one):null;
+    if(one&&one.base>0&&have!==null&&have>=one.base-1e-7){ covered.push(it.name); return; }
+    const txt=one&&one.base>0 ? fmtBuy(one.base-(have||0),one) : it.parts.filter(n=>n.base>0).map(n=>fmtBuy(n.base,n)).join(' + ');
+    items.push({name:it.name, brand:[...(brands[it.key]||[])].join(' / '), missingQty:txt});
   });
   items.sort((a,b)=>a.name.localeCompare(b.name,'pt-BR'));
 
@@ -1605,6 +1710,7 @@ function generateShopList(ids, multByRecipe){
     <h2>Lista de compras</h2>
     <p style="color:var(--ink-soft); font-size:0.85rem; margin-top:-8px;">Marque algo só se quiser tirar da lista.</p>
     <ul class="check-list" id="shopItems"></ul>
+    ${covered.length?`<p>Já tem em casa: ${escapeHtml(covered.join(', '))}.</p>`:''}
     <div class="shop-actions">
       <button class="btn-copy" id="copyMissing">Copiar lista</button>
       <button class="btn-wpp" id="wppMissing">Compartilhar no WhatsApp</button>
