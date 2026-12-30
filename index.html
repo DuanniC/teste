@@ -403,6 +403,20 @@ input,select,textarea{font-size:max(16px,1rem) !important;}
   #detailContent .tabs-wrap{z-index:5;padding:12px 0 10px;box-shadow:0 -14px 0 0 #fff;}
   #detailContent .tabs-wrap::after{content:"";position:absolute;left:0;right:0;top:100%;height:16px;background:linear-gradient(#fff,rgba(255,255,255,0));pointer-events:none;}
 }
+.pan-sum{background:var(--kraft);border-radius:20px;padding:14px 16px;margin-bottom:12px;}
+.pan-sum b{display:block;font-size:1.15rem;color:var(--rasp);}
+.pan-sum .scale-btn{background:var(--rasp);color:#fff;margin-top:8px;}
+.pan-row{display:grid;grid-template-columns:1fr auto;gap:4px 10px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line);}
+.pan-row strong{display:block;}
+.pan-row small{color:var(--ink-soft);}
+.pan-in{display:flex;gap:6px;}
+.pan-in input{width:78px;}
+.pan-in input,.pan-in select{font:inherit;font-size:16px;padding:8px 10px;border-radius:14px;border:2px solid var(--line);background:#fff;color:var(--ink);max-width:130px;}
+.pan-res{grid-column:1/-1;font-size:.86rem;}
+.pan-res .miss{color:#A3264F;font-weight:700;}
+.pan-row.limit{border-left:4px solid var(--rasp);padding-left:10px;}
+.pan-card{display:block;width:100%;text-align:left;font:inherit;border:none;background:var(--grey);color:var(--ink);border-radius:18px;padding:12px 16px;margin-bottom:8px;cursor:pointer;}
+.pan-card b{display:block;color:var(--rasp);}
 </style></head>
 <body>
 
@@ -421,6 +435,7 @@ input,select,textarea{font-size:max(16px,1rem) !important;}
       <small>Toque na categoria de novo para ver todas.</small>
     </div>
     <div class="btn-group">
+      <button class="shop-btn" id="openPantry">🧺 O que tenho em casa</button>
       <button class="shop-btn" id="openShop">🛒 Lista de compras</button>
       <button class="add-btn" id="openAdd">+ Nova receita</button>
     </div>
@@ -496,6 +511,7 @@ input,select,textarea{font-size:max(16px,1rem) !important;}
   </div>
 </div>
 
+<div class="overlay" id="pantryOverlay"><div class="detail" id="pantryContent"></div></div>
 <div class="overlay" id="shopOverlay"><div class="detail" id="shopContent"></div></div>
 
 
@@ -604,6 +620,7 @@ function fbStart(){
   }catch(err){ fbMessage('Não foi possível iniciar o Firebase. ('+err.message+')'); return; }
   fbAuth.onAuthStateChanged(user=>{
     dbReady=false;
+    unwatchPantry();
     if(user) fbLoad();
     else { recipes=[]; fbMessage('Entre para ver suas receitas.', true); }
   });
@@ -626,6 +643,7 @@ async function fbLoad(){
     fbSaved=new Map(recipes.map(r=>[r.id, JSON.stringify(r)]));
     dbReady=true;
     render();
+    watchPantry();
   }catch(err){
     console.error(err);
     fbMessage('Não foi possível carregar as receitas. ('+err.message+')');
@@ -847,7 +865,147 @@ async function saveOrderToDb(){
   await persistRecipes();
 }
 
-function openDetail(r){
+/* ===== Despensa: quanto dá pra fazer com o que há em casa ===== */
+const CONV={g:['massa',1],kg:['massa',1000],ml:['volume',1],L:['volume',1000],colher_cha:['volume',5],colher_sopa:['volume',15],xicara:['volume',240]};
+const DISCRETE=['unidade','lata','caixa','pacote','pedaco'];
+/* Estoque: lido e gravado somente no Firebase (documento despensa/estoque). */
+let pantry={}, pantryDirty={}, pantryTimer=null, pantryStop=null, pantryMsg='';
+function pantryStatus(msg){ pantryMsg=msg; document.querySelectorAll('.pan-status').forEach(e=>e.textContent=msg); }
+function pantryDoc(){ return fbDb.collection('despensa').doc('estoque'); }
+function watchPantry(){
+  unwatchPantry();
+  pantryStop=pantryDoc().onSnapshot(snap=>{
+    /* mantém o que ainda está sendo digitado neste aparelho */
+    pantry={...((snap.data()||{}).items||{}), ...pantryDirty};
+  }, err=>{ console.error(err); pantryStatus('Não foi possível ler o estoque no Firebase ('+err.message+')'); });
+}
+function unwatchPantry(){ if(pantryStop) pantryStop(); pantryStop=null; pantry={}; pantryDirty={}; clearTimeout(pantryTimer); pantryMsg=''; }
+function savePantry(key){
+  pantryDirty[key]=pantry[key];
+  pantryStatus('Salvando...');
+  clearTimeout(pantryTimer);
+  pantryTimer=setTimeout(flushPantry,700);
+}
+/* merge: grava só os ingredientes alterados, sem apagar o que veio de outro aparelho */
+function flushPantry(){
+  clearTimeout(pantryTimer);
+  const items={...pantryDirty};
+  if(!fbDb||!Object.keys(items).length) return;
+  pantryDoc().set({items},{merge:true}).then(()=>{
+    Object.keys(items).forEach(k=>{ if(pantryDirty[k]===items[k]) delete pantryDirty[k]; });
+    if(!Object.keys(pantryDirty).length) pantryStatus('Estoque salvo no Firebase ✓');
+  }).catch(err=>{ console.error(err); pantryStatus('ERRO: o estoque não foi salvo ('+err.message+')'); });
+}
+document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='hidden') flushPantry(); });
+function normName(s){ return String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim().split(/\s+/).map(w=>w.length>3?w.replace(/s$/,''):w).join(' '); }
+function unitInfo(u){
+  const x=UNITS.find(a=>a.value===u||a.singular===u||a.plural===u);
+  const v=x?x.value:(normName(u)||'unidade');
+  const c=CONV[v]; return {unit:v, family:c?c[0]:v, factor:c?c[1]:1};
+}
+/* Soma o ingrediente repetido na mesma receita (ex.: açúcar na massa e na cobertura) */
+function recipeNeeds(r){
+  const m=new Map();
+  (r.ingredients||[]).forEach(i=>{
+    const q=parseQty(i.qty), name=(i.name||'').trim();
+    if(!name||!(q>0)) return;
+    const u=unitInfo(i.unit), key=normName(name)+'|'+u.family;
+    if(!m.has(key)) m.set(key,{key,name,unit:u.unit,family:u.family,factor:u.factor,base:0});
+    m.get(key).base+=q*u.factor;
+  });
+  return [...m.values()];
+}
+function haveBase(key){ const p=pantry[key]; return p ? Math.max(0,parseQty(p.qty))*unitInfo(p.unit).factor : 0; }
+/* O ingrediente limitante é o de menor proporção tenho/preciso. Arredonda para baixo. */
+function analyze(r){
+  const needs=recipeNeeds(r);
+  const ratios=needs.map(n=>haveBase(n.key)/n.base);
+  const min=needs.length?Math.min(...ratios):0;
+  return {needs, max:Math.floor(min*100+1e-7)/100, limits:needs.filter((n,i)=>ratios[i]<=min+1e-9)};
+}
+function fmtBase(base,n){ const q=base/n.factor; return `${formatQty(q)} ${unitLabel(n.unit,q)}`; }
+function fmtBuy(base,n){
+  let q=base/n.factor;
+  q=DISCRETE.includes(n.unit)?Math.ceil(q-1e-7):Math.ceil(q*100-1e-7)/100;
+  return `${formatQty(q)} ${unitLabel(n.unit,q)}`;
+}
+function maxText(a){
+  if(!a.needs.length) return 'Sem quantidades cadastradas para calcular';
+  if(a.max<=0) return 'Ainda não dá para fazer';
+  const full=Math.floor(a.max);
+  if(!full) return `Dá para fazer ${formatQty(a.max)} receita`;
+  return `Dá para fazer ${full} ${full>1?'receitas completas':'receita completa'}`+(a.max>full?` (até ${formatQty(a.max)}x)`:'');
+}
+function pantryRow(n,onChange){
+  const p=pantry[n.key]||{qty:'',unit:n.unit};
+  const opts=CONV[n.unit]?Object.keys(CONV).filter(u=>CONV[u][0]===n.family):[n.unit];
+  const row=document.createElement('div'); row.className='pan-row';
+  row.innerHTML=`<div><strong>${escapeHtml(n.name)}</strong><small></small></div>
+    <div class="pan-in"><input inputmode="decimal" placeholder="tenho" aria-label="Quanto tenho de ${escapeHtml(n.name)}"><select aria-label="Unidade">${opts.map(u=>`<option value="${escapeHtml(u)}">${escapeHtml(unitLabel(u,2))}</option>`).join('')}</select></div>
+    <div class="pan-res"></div>`;
+  const inp=row.querySelector('input'), sel=row.querySelector('select');
+  inp.value=p.qty; sel.value=p.unit;
+  const save=()=>{ pantry[n.key]={qty:inp.value,unit:sel.value}; savePantry(n.key); onChange(); };
+  inp.addEventListener('input',save); sel.addEventListener('change',save);
+  return row;
+}
+/* Aba "Tenho em casa" dentro da receita */
+function buildHomeTab(r,box,getMult,setMult){
+  box.innerHTML='<div class="pan-sum" aria-live="polite"></div><div></div><small class="pan-status" role="status"></small>';
+  const sum=box.firstChild, list=box.children[1];
+  box.lastChild.textContent=pantryMsg;
+  const rows=recipeNeeds(r).map(n=>{ const el=pantryRow(n,update); list.appendChild(el); return el; });
+  function update(){
+    const a=analyze(r), mult=getMult(), target=Math.max(1,mult);
+    sum.innerHTML=`<b>${escapeHtml(maxText(a))}</b>`
+      +(a.needs.length?`<div>Limitado por: ${a.limits.map(n=>escapeHtml(n.name)).join(', ')}</div>`:'')
+      +(a.max>0?`<button type="button" class="scale-btn">Ajustar receita para ${formatQty(a.max)}x</button>`:'');
+    const btn=sum.querySelector('button'); if(btn) btn.onclick=()=>setMult(a.max);
+    a.needs.forEach((n,i)=>{
+      const have=haveBase(n.key), use=n.base*mult, miss=n.base*target-have;
+      rows[i].classList.toggle('limit',a.limits.some(l=>l.key===n.key));
+      rows[i].querySelector('small').textContent=`Para ${formatQty(mult)}x: ${fmtBase(use,n)}`;
+      rows[i].querySelector('.pan-res').innerHTML=
+        (have>=use-1e-7?`Sobra ${fmtBase(Math.max(0,have-use),n)}. `:`<span class="miss">Não basta para ${formatQty(mult)}x.</span> `)
+        +(miss>1e-7?`<span class="miss">Comprar ${fmtBuy(miss,n)} para ${formatQty(target)}x.</span>`:'');
+    });
+  }
+  update(); return update;
+}
+/* Tela geral: todos os ingredientes e o que dá pra preparar */
+function openPantry(){
+  const c=document.getElementById('pantryContent');
+  c.innerHTML=`<button class="close-btn" id="closePantry">✕</button><h2>O que tenho em casa</h2>
+    <div class="tabs-wrap"><div class="tabs"><button type="button" class="tabbtn on" data-t="0">Meus ingredientes</button><button type="button" class="tabbtn" data-t="1">O que dá pra fazer</button></div></div>
+    <div></div><div style="display:none"></div><small class="pan-status" role="status"></small>`;
+  const panes=[...c.children].slice(-3,-1);
+  c.lastElementChild.textContent=pantryMsg;
+  const all=new Map();
+  recipes.forEach(r=>recipeNeeds(r).forEach(n=>{ if(!all.has(n.key)) all.set(n.key,n); }));
+  [...all.values()].sort((a,b)=>a.name.localeCompare(b.name,'pt-BR')).forEach(n=>panes[0].appendChild(pantryRow(n,()=>{})));
+  if(!all.size) panes[0].textContent='Cadastre receitas com quantidades para começar.';
+  function results(){
+    panes[1].innerHTML='';
+    recipes.map(r=>({r,a:analyze(r)})).sort((x,y)=>y.a.max-x.a.max).forEach(({r,a})=>{
+      const b=document.createElement('button'); b.type='button'; b.className='pan-card';
+      const miss=a.needs.filter(n=>n.base-haveBase(n.key)>1e-7).map(n=>`${fmtBuy(n.base-haveBase(n.key),n)} de ${n.name}`);
+      b.innerHTML=`<b>${escapeHtml(r.title)}</b>${escapeHtml(maxText(a))}`+(miss.length?`<br><small>Para 1 completa, comprar: ${escapeHtml(miss.join(', '))}</small>`:'');
+      b.onclick=()=>{ closePantry(); openDetail(r,true); };
+      panes[1].appendChild(b);
+    });
+  }
+  c.querySelectorAll('.tabbtn').forEach(t=>t.onclick=()=>{
+    c.querySelectorAll('.tabbtn').forEach(x=>x.classList.toggle('on',x===t));
+    panes.forEach((p,i)=>p.style.display=String(i)===t.dataset.t?'':'none');
+    results();
+  });
+  c.querySelector('#closePantry').onclick=closePantry;
+  document.getElementById('pantryOverlay').classList.add('show');
+}
+function closePantry(){ document.getElementById('pantryOverlay').classList.remove('show'); }
+document.getElementById('openPantry').addEventListener('click',openPantry);
+
+function openDetail(r, fromPantry){
   const c=document.getElementById('detailContent');
   c.innerHTML=`
     <div class="d-top">
@@ -867,21 +1025,29 @@ function openDetail(r){
             <button class="scale-btn" data-mult="2">2x</button>
             <button class="scale-btn" data-mult="3">3x</button>
             <button class="scale-btn" data-mult="4">4x</button>
-            <input type="number" class="scale-custom" id="customMult" placeholder="outro" min="0.25" step="0.25">
+            <input type="number" class="scale-custom" id="customMult" placeholder="outro" min="0.01" step="any">
           </div>
           <div class="scale-hint">o modo de preparo se ajusta sozinho ao multiplicador</div>
         </div>
       </div>
       <div class="d-main">
-        <div class="tabs-wrap"><div class="tabs"><button type="button" class="tabbtn on" id="ingToggle">Ingredientes</button><button type="button" class="tabbtn" id="stepsToggle">Modo de preparo</button></div></div>
+        <div class="tabs-wrap"><div class="tabs"><button type="button" class="tabbtn on" id="ingToggle">Ingredientes</button><button type="button" class="tabbtn" id="stepsToggle">Modo de preparo</button><button type="button" class="tabbtn" id="homeToggle">Tenho em casa</button></div></div>
         <div class="d-scroll">
           <div class="collapsible open" id="ingBody"><ul class="check-list" id="ingList"></ul></div>
           <div class="collapsible" id="stepsBody"><div id="stepsContainer"></div></div>
+          <div class="collapsible" id="homeBody"><div id="homeContainer"></div></div>
         </div>
       </div>
     </div>`;
-  let mult=1;
+  let mult=1, updateHome=null;
+  function setMult(v){
+    mult=v;
+    c.querySelectorAll('.scale-btn[data-mult]').forEach(x=>x.classList.toggle('active',Number(x.dataset.mult)===v));
+    c.querySelector('#customMult').value=[1,2,3,4].includes(v)?'':v;
+    renderAll();
+  }
   function renderAll(){
+    if(updateHome) updateHome();
     const yieldEl=c.querySelector('#yieldDisplay');
     if(yieldEl){
       if(r.yieldQty!=null && r.yieldQty!==''){
@@ -952,10 +1118,14 @@ function openDetail(r){
     });
   }
   renderAll();
-  const showTab=t=>{ ['ing','steps'].forEach(k=>{ const on=k===t; c.querySelector('#'+k+'Body').classList.toggle('open',on); c.querySelector('#'+k+'Toggle').classList.toggle('on',on); }); };
+  updateHome=buildHomeTab(r,c.querySelector('#homeContainer'),()=>mult,setMult);
+  if(fromPantry){ const a=analyze(r); if(a.max>0) setMult(a.max>=1?Math.floor(a.max):a.max); }
+  const showTab=t=>{ ['ing','steps','home'].forEach(k=>{ const on=k===t; c.querySelector('#'+k+'Body').classList.toggle('open',on); c.querySelector('#'+k+'Toggle').classList.toggle('on',on); }); };
   c.querySelector('#ingToggle').addEventListener('click',()=>showTab('ing'));
   c.querySelector('#stepsToggle').addEventListener('click',()=>showTab('steps'));
-  c.querySelectorAll('.scale-btn').forEach(b=>{
+  c.querySelector('#homeToggle').addEventListener('click',()=>showTab('home'));
+  if(fromPantry) showTab('home');
+  c.querySelectorAll('.scale-btn[data-mult]').forEach(b=>{
     b.addEventListener('click',()=>{
       mult=parseFloat(b.dataset.mult);
       c.querySelectorAll('.scale-btn').forEach(x=>x.classList.remove('active'));
